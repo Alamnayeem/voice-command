@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_primary">#0B0F17</color>
+    <color name="bg_surface">#131A26</color>
+    <color name="bg_surface_elevated">#1B2434</color>
+    <color name="bg_stroke">#273449</color>
+
+    <color name="accent_cyan">#00D4FF</color>
+    <color name="accent_emerald">#10B981</color>
+    <color name="accent_amber">#F59E0B</color>
+    <color name="accent_red">#EF4444</color>
+    <color name="accent_purple">#8B5CF6</color>
+
+    <color name="text_primary">#F3F6FC</color>
+    <color name="text_secondary">#94A3B8</color>
+    <color name="text_muted">#64748B</color>
+
+    <color name="mic_idle">#1E293B</color>
+    <color name="mic_wake">#064E3B</color>
+    <color name="mic_listening">#0369A1</color>
+    <color name="mic_paused">#78350F</color>
+</resources>

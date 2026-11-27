@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Offline Voice Commander</string>
+    <string name="notification_listener_label">Offline Voice Commander Reader</string>
+
+    <string name="nav_home">Home</string>
+    <string name="nav_commands">Commands</string>
+    <string name="nav_automation">Automation</string>
+    <string name="nav_history">History</string>
+    <string name="nav_settings">Settings</string>
+
+    <string name="mode_ptt">Push to Talk Only</string>
+    <string name="mode_wake">Wake Word Only</string>
+    <string name="mode_both">Both Modes</string>
+
+    <string name="lang_english">English (en-US)</string>
+    <string name="lang_bangla">Bangla (bn-BD)</string>
+</resources>

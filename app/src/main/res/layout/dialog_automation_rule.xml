@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <EditText
+        android:id="@+id/etRuleName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Rule Name (e.g. Morning Wi-Fi Check)"
+        android:inputType="text" />
+
+    <EditText
+        android:id="@+id/etRuleTrigger"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:hint="Trigger Phrase (English or Bangla)"
+        android:inputType="text" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="Select Action:"
+        android:textSize="12sp" />
+
+    <Spinner
+        android:id="@+id/spinnerRuleAction"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" />
+
+    <EditText
+        android:id="@+id/etRulePayload"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:hint="App Name / Package or Speech Text (optional)"
+        android:inputType="text" />
+
+</LinearLayout>
