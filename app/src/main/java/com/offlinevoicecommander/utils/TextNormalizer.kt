@@ -6,20 +6,55 @@ object TextNormalizer {
 
     private val banglaAppAliases: Map<String, List<String>> = mapOf(
         "ফেসবুক" to listOf("facebook", "fb"),
+        "ফেইসবুক" to listOf("facebook", "fb"),
+        "ফেজবুক" to listOf("facebook", "fb"),
         "ইউটিউব" to listOf("youtube", "yt"),
+        "ইউটুব" to listOf("youtube", "yt"),
         "হোয়াটসঅ্যাপ" to listOf("whatsapp"),
         "হোয়াটসঅ্যাপ" to listOf("whatsapp"),
+        "হোয়াটসঅ্যপ" to listOf("whatsapp"),
+        "ওয়াটসঅ্যাপ" to listOf("whatsapp"),
         "মেসেঞ্জার" to listOf("messenger"),
+        "ম্যাসেঞ্জার" to listOf("messenger"),
         "ইনস্টাগ্রাম" to listOf("instagram"),
+        "ইন্সটাগ্রাম" to listOf("instagram"),
+        "টিকটক" to listOf("tiktok"),
         "ক্রোম" to listOf("chrome"),
+        "গুগল" to listOf("google", "chrome"),
         "ক্যামেরা" to listOf("camera"),
         "গ্যালারি" to listOf("gallery", "photos"),
+        "ফটো" to listOf("photos", "gallery"),
         "ফোন" to listOf("phone", "dialer"),
+        "ডায়ালার" to listOf("phone", "dialer"),
         "মেসেজ" to listOf("messages", "sms"),
         "সেটিংস" to listOf("settings"),
+        "সেটিং" to listOf("settings"),
         "টেলিগ্রাম" to listOf("telegram"),
         "জিমেইল" to listOf("gmail"),
-        "ম্যাপস" to listOf("maps")
+        "ম্যাপস" to listOf("maps"),
+        "প্লে স্টোর" to listOf("play store"),
+        "ক্যালকুলেটর" to listOf("calculator"),
+        "ক্লক" to listOf("clock"),
+        "ঘড়ি" to listOf("clock")
+    )
+
+    private val banglaUiButtonAliases: Map<String, String> = mapOf(
+        "লাইক" to "Like",
+        "কমেন্ট" to "Comment",
+        "শেয়ার" to "Share",
+        "সাবস্ক্রাইব" to "Subscribe",
+        "ফলো" to "Follow",
+        "সার্চ" to "Search",
+        "হোম" to "Home",
+        "নেক্সট" to "Next",
+        "ব্যাক" to "Back",
+        "স্কিপ" to "Skip",
+        "প্লে" to "Play",
+        "পজ" to "Pause",
+        "ডাউনলোড" to "Download",
+        "সেভ" to "Save",
+        "সেন্ড" to "Send",
+        "পাঠাও" to "Send"
     )
 
     fun normalize(input: String): String {
@@ -40,6 +75,15 @@ object TextNormalizer {
             }
         }
         return results.distinct()
+    }
+
+    fun mapBanglaUiLabel(rawTarget: String): String {
+        val norm = normalize(rawTarget)
+        banglaUiButtonAliases[norm]?.let { return it }
+        banglaUiButtonAliases.forEach { (bn, en) ->
+            if (norm == bn || norm.contains(bn)) return en
+        }
+        return rawTarget.trim()
     }
 
     fun containsBanglaCharacters(text: String): Boolean {

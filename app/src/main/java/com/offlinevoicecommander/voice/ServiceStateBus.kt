@@ -14,10 +14,12 @@ enum class PipelineState(val label: String) {
 }
 
 enum class BanglaModelStatus(val summary: String) {
-    UNAVAILABLE_ON_KALDI(
-        "No official Kaldi Bangla model for vosk-android. Alpha Cephei's Bangla model (vosk-model-small-streaming-bn, Apache-2.0) uses Zipformer2 ONNX (sherpa-onnx). Bangla commands & TTS work; live Bangla ASR requires importing a Kaldi-format Bangla model or adding sherpa-onnx."
+    NOT_INSTALLED(
+        "Bangla Offline Model (vosk-model-small-streaming-bn, Apache-2.0 via Sherpa-ONNX): Not downloaded yet (~90 MB)."
     ),
-    CUSTOM_KALDI_READY("Custom local Kaldi Bangla model loaded")
+    SHERPA_ONNX_READY(
+        "Bangla Offline Model (vosk-model-small-streaming-bn, Sherpa-ONNX Zipformer2): INSTALLED & OFFLINE READY"
+    )
 }
 
 data class VoiceServiceSnapshot(
@@ -31,7 +33,11 @@ data class VoiceServiceSnapshot(
     val lastResponse: String = "",
     val lastError: String? = null,
     val englishModelReady: Boolean = false,
-    val banglaModelStatus: BanglaModelStatus = BanglaModelStatus.UNAVAILABLE_ON_KALDI
+    val banglaModelStatus: BanglaModelStatus = BanglaModelStatus.NOT_INSTALLED,
+    val isTtsSpeaking: Boolean = false,
+    val continuousFollowUp: Boolean = false,
+    val modelWarmLoaded: Boolean = false,
+    val autoScrollActive: Boolean = false
 )
 
 object ServiceStateBus {

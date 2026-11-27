@@ -69,11 +69,12 @@ dependencies {
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
 
-    // Offline Speech Recognition (Vosk + JNA AAR)
+    // Offline Speech Recognition: English (Vosk Kaldi) + Bangla (Sherpa-ONNX Zipformer2)
     implementation("net.java.dev.jna:jna:5.18.1@aar")
     implementation("com.alphacephei:vosk-android:0.3.75") {
         exclude(group = "net.java.dev.jna", module = "jna")
     }
+    implementation(files("libs/sherpa-onnx-2.0.3.aar"))
 
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")

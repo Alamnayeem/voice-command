@@ -20,6 +20,7 @@ import com.offlinevoicecommander.database.AutomationRuleEntity
 import com.offlinevoicecommander.databinding.DialogAutomationRuleBinding
 import com.offlinevoicecommander.databinding.FragmentAutomationBinding
 import com.offlinevoicecommander.device.DeviceInfoProvider
+import com.offlinevoicecommander.device.DeviceMediaController
 import com.offlinevoicecommander.device.FlashlightController
 import com.offlinevoicecommander.device.InstalledAppManager
 import com.offlinevoicecommander.device.SettingsShortcutNavigator
@@ -60,7 +61,8 @@ class AutomationFragment : Fragment() {
             appManager = InstalledAppManager(ctx),
             flashlightController = flashlightController,
             deviceInfoProvider = DeviceInfoProvider(ctx),
-            settingsNavigator = SettingsShortcutNavigator(ctx)
+            settingsNavigator = SettingsShortcutNavigator(ctx),
+            mediaController = DeviceMediaController(ctx)
         )
         automationEngine = AutomationEngine(
             ruleDao = app.database.automationRuleDao(),

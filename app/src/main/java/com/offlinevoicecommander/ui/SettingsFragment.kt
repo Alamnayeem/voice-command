@@ -112,6 +112,7 @@ class SettingsFragment : Fragment() {
                 SpeechLanguage.ENGLISH
             }
             app.preferences.selectedLanguage = lang
+            app.preloadSelectedModelAsync(lang)
             ServiceStateBus.update { it.copy(language = lang) }
             if (ServiceStateBus.state.value.serviceRunning) {
                 VoiceCommanderService.sendAction(requireContext(), Constants.ACTION_REFRESH_MODE)
@@ -120,6 +121,10 @@ class SettingsFragment : Fragment() {
 
         binding.btnDownloadEnModel.setOnClickListener {
             startEnglishModelDownload()
+        }
+
+        binding.btnDownloadBnModel.setOnClickListener {
+            startBanglaModelDownload()
         }
 
         binding.btnImportEnZip.setOnClickListener {
@@ -135,6 +140,16 @@ class SettingsFragment : Fragment() {
         binding.switchTts.setOnCheckedChangeListener { _, isChecked ->
             if (suppressCallbacks) return@setOnCheckedChangeListener
             app.preferences.isTtsEnabled = isChecked
+        }
+
+        binding.switchContinuousMode.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressCallbacks) return@setOnCheckedChangeListener
+            app.preferences.isContinuousCommandMode = isChecked
+        }
+
+        binding.switchFeedbackSound.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressCallbacks) return@setOnCheckedChangeListener
+            app.preferences.isFeedbackSoundEnabled = isChecked
         }
 
         binding.switchFloatingButton.setOnCheckedChangeListener { _, isChecked ->
@@ -190,6 +205,10 @@ class SettingsFragment : Fragment() {
             startActivity(PermissionHelper.createBatteryOptimizationSettingsIntent())
         }
 
+        binding.btnGrantAccessibility.setOnClickListener {
+            startActivity(PermissionHelper.createAccessibilitySettingsIntent())
+        }
+
         binding.btnShortcutWifi.setOnClickListener { settingsNavigator.openWifiSettings() }
         binding.btnShortcutBluetooth.setOnClickListener { settingsNavigator.openBluetoothSettings() }
         binding.btnShortcutDisplay.setOnClickListener { settingsNavigator.openDisplaySettings() }
@@ -220,6 +239,38 @@ class SettingsFragment : Fragment() {
             ServiceStateBus.update {
                 it.copy(englishModelReady = modelManager.isEnglishModelReady())
             }
+            if (result.success) {
+                app.preloadSelectedModelAsync(app.preferences.selectedLanguage)
+            }
+            renderModelStatuses()
+            Toast.makeText(requireContext(), result.message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun startBanglaModelDownload() {
+        binding.btnDownloadBnModel.isEnabled = false
+        binding.progressModelDownload.visibility = View.VISIBLE
+        binding.progressModelDownload.progress = 0
+        binding.tvBanglaModelNotice.text = "Downloading ${Constants.BN_MODEL_ID} from Hugging Face..."
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = modelManager.downloadBanglaSherpaModel { pct ->
+                binding.root.post {
+                    if (_binding != null) {
+                        binding.progressModelDownload.progress = pct
+                        binding.tvBanglaModelNotice.text = "Downloading Bangla Sherpa-ONNX model: $pct%"
+                    }
+                }
+            }
+            if (_binding == null) return@launch
+            binding.btnDownloadBnModel.isEnabled = true
+            binding.progressModelDownload.visibility = View.GONE
+            ServiceStateBus.update {
+                it.copy(banglaModelStatus = modelManager.getBanglaModelStatus())
+            }
+            if (result.success) {
+                app.preloadSelectedModelAsync(app.preferences.selectedLanguage)
+            }
             renderModelStatuses()
             Toast.makeText(requireContext(), result.message, Toast.LENGTH_LONG).show()
         }
@@ -234,6 +285,9 @@ class SettingsFragment : Fragment() {
                     englishModelReady = modelManager.isEnglishModelReady(),
                     banglaModelStatus = modelManager.getBanglaModelStatus()
                 )
+            }
+            if (res.success) {
+                app.preloadSelectedModelAsync(app.preferences.selectedLanguage)
             }
             renderModelStatuses()
             Toast.makeText(requireContext(), res.message, Toast.LENGTH_LONG).show()
@@ -288,6 +342,8 @@ class SettingsFragment : Fragment() {
         }
 
         binding.switchTts.isChecked = app.preferences.isTtsEnabled
+        binding.switchContinuousMode.isChecked = app.preferences.isContinuousCommandMode
+        binding.switchFeedbackSound.isChecked = app.preferences.isFeedbackSoundEnabled
         binding.switchFloatingButton.isChecked =
             app.preferences.isFloatingButtonEnabled && PermissionHelper.hasOverlayPermission(requireContext())
         binding.switchNotifReaderEnabled.isChecked = app.preferences.isNotificationReaderEnabled
@@ -323,6 +379,7 @@ class SettingsFragment : Fragment() {
             append("• CAMERA (Flash compatibility): ${flagText(audit.cameraGranted)}\n")
             append("• SYSTEM_ALERT_WINDOW (Overlay): ${flagText(audit.overlayGranted)}\n")
             append("• Notification Listener Access: ${flagText(audit.notificationListenerGranted)}\n")
+            append("• Accessibility Screen Control (Scroll/Tap): ${flagText(audit.accessibilityGranted)}\n")
             append(postLine)
             append("• Ignoring Battery Optimizations: ${flagText(audit.ignoringBatteryOptimizations)}")
         }

@@ -17,6 +17,14 @@ class TextNormalizerTest {
     fun expandsBanglaAppAliases() {
         val expanded = TextNormalizer.expandBanglaAppAlias("ফেসবুক খোলো")
         assertTrue(expanded.contains("facebook"))
+        val phonetic = TextNormalizer.expandBanglaAppAlias("ফেইসবুক")
+        assertTrue(phonetic.contains("facebook"))
+    }
+
+    @Test
+    fun mapsBanglaUiLabels() {
+        assertEquals("Like", TextNormalizer.mapBanglaUiLabel("লাইক"))
+        assertEquals("Subscribe", TextNormalizer.mapBanglaUiLabel("সাবস্ক্রাইব"))
     }
 
     @Test

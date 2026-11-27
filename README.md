@@ -13,15 +13,16 @@ An offline-first, privacy-respecting Android voice assistant built in Kotlin for
 2. **Wake Word Only**: Starts a visible foreground microphone service listening offline for `"Hello Phone"`, then opens full command recognition and returns to wake-word mode.
 3. **Both Modes (Default)**: Keeps wake-word available while letting Push to Talk cleanly preempt the microphone via `AudioPipelineCoordinator` so two audio pipelines never conflict.
 
-## Language & Speech Model Verification (Bangla vs English)
-- **English (`en-US`)**: Uses the verified official Kaldi-based Vosk model `vosk-model-small-en-us-0.15` (~40 MB, Apache-2.0 License, hosted by Alpha Cephei at `https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip`). Works offline via `com.alphacephei:vosk-android:0.3.75` + `net.java.dev.jna:jna:5.18.1@aar`.
-- **Bangla (`bn`) Honest Limitation**: Alpha Cephei does **not** publish a classic Kaldi-format `vosk-model-small-bn` compatible with `vosk-android`'s `libvosk` Kaldi recognizer. Their official Bangla release (`alphacep/vosk-model-small-streaming-bn`, Apache-2.0 on Hugging Face) is a **Zipformer2 ONNX transducer model** built for `k2-fsa/sherpa-onnx`, not Kaldi `vosk-android`.
-  - This app **never** pretends English Vosk recognizes Bangla speech.
-  - Bangla voice command matching, Bangla custom commands, Bangla Text-to-Speech (`bn-BD` / `bn-IN`), and local Bangla phrase testing work natively.
-  - Live offline Bangla ASR requires either integrating `sherpa-onnx` for `vosk-model-small-streaming-bn` or importing a compatible Kaldi-format Bangla model directory in Settings.
+## Language & Speech Models (Dual Offline Engines)
+- **English (`en-US`)**: Uses the official Kaldi-based Vosk model `vosk-model-small-en-us-0.15` (~40 MB, Apache-2.0, `alphacephei.com`) via `com.alphacephei:vosk-android:0.3.75` + `net.java.dev.jna:jna:5.18.1@aar`.
+- **Bangla (`bn-BD`)**: Uses **Sherpa-ONNX** (`sherpa-onnx-2.0.3.aar`) with Alpha Cephei's official streaming Zipformer2 Bangla model (`alphacep/vosk-model-small-streaming-bn`, ~90 MB, Apache-2.0 on Hugging Face) for genuine offline Bangla speech recognition, plus Bangla TTS (`bn-BD` / `bn-IN`).
+  - **Local Android Studio note**: Download `sherpa-onnx-2.0.3.aar` into `app/libs/sherpa-onnx-2.0.3.aar` before building locally (GitHub Actions `.github/workflows/android-build.yml` downloads it automatically).
 
 ## Implemented Features
-- Voice-controlled app launcher (English & Bangla phrases, e.g., `"Open YouTube"`, `"Facebook খোলো"`)
+- Dual-engine offline ASR: English (Vosk Kaldi) + Bangla (Sherpa-ONNX Zipformer2)
+- Voice-controlled screen scrolling, swiping, Back/Home/Recents, screenshots, lock screen, and tapping visible text (`VoiceAccessibilityService`)
+- Voice-controlled media & volume controls (Volume Up/Down/Mute, Play/Pause, Next)
+- Voice-controlled app launcher + compound app-and-scroll commands (e.g., `"Open Facebook and scroll"`, `"ফেসবুক খুলে স্ক্রল করো"`)
 - Installed app list & real-time search (`QUERY_ALL_PACKAGES`)
 - Flashlight ON/OFF via `CameraManager` with hardware capability check
 - Battery percentage, charging status & device/storage info (`BatteryManager`, `Build`, `StatFs`)

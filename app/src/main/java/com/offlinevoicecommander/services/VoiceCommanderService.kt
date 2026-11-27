@@ -17,6 +17,7 @@ import com.offlinevoicecommander.automation.AutomationEngine
 import com.offlinevoicecommander.commands.ActionExecutor
 import com.offlinevoicecommander.commands.CommandProcessor
 import com.offlinevoicecommander.device.DeviceInfoProvider
+import com.offlinevoicecommander.device.DeviceMediaController
 import com.offlinevoicecommander.device.FlashlightController
 import com.offlinevoicecommander.device.InstalledAppManager
 import com.offlinevoicecommander.device.SettingsShortcutNavigator
@@ -27,8 +28,8 @@ import com.offlinevoicecommander.voice.ListeningMode
 import com.offlinevoicecommander.voice.PipelineState
 import com.offlinevoicecommander.voice.ServiceStateBus
 import com.offlinevoicecommander.voice.TtsSpeaker
+import com.offlinevoicecommander.voice.VoiceFeedbackHelper
 import com.offlinevoicecommander.voice.VoskModelManager
-import com.offlinevoicecommander.voice.VoskRecognizerEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,8 +44,8 @@ class VoiceCommanderService : Service() {
     private lateinit var app: OfflineVoiceCommanderApp
     private lateinit var flashlightController: FlashlightController
     private lateinit var ttsSpeaker: TtsSpeaker
+    private lateinit var feedbackHelper: VoiceFeedbackHelper
     private lateinit var modelManager: VoskModelManager
-    private lateinit var recognizerEngine: VoskRecognizerEngine
     private lateinit var commandProcessor: CommandProcessor
     private lateinit var pipelineCoordinator: AudioPipelineCoordinator
 
@@ -53,23 +54,27 @@ class VoiceCommanderService : Service() {
         app = application as OfflineVoiceCommanderApp
         flashlightController = FlashlightController(this)
         ttsSpeaker = TtsSpeaker(this, app.preferences)
+        feedbackHelper = VoiceFeedbackHelper(this, app.preferences)
         modelManager = VoskModelManager(this, app.preferences)
-        recognizerEngine = VoskRecognizerEngine()
 
         val appManager = InstalledAppManager(this)
         val deviceInfoProvider = DeviceInfoProvider(this)
         val settingsNavigator = SettingsShortcutNavigator(this)
+        val mediaController = DeviceMediaController(this)
         val actionExecutor = ActionExecutor(
             appManager = appManager,
             flashlightController = flashlightController,
             deviceInfoProvider = deviceInfoProvider,
-            settingsNavigator = settingsNavigator
+            settingsNavigator = settingsNavigator,
+            mediaController = mediaController
         )
         val automationEngine = AutomationEngine(
             ruleDao = app.database.automationRuleDao(),
             executionDao = app.database.automationExecutionDao(),
             actionExecutor = actionExecutor
         )
+
+        var stopRequestedFlag = false
 
         commandProcessor = CommandProcessor(
             preferences = app.preferences,
@@ -78,7 +83,9 @@ class VoiceCommanderService : Service() {
             automationEngine = automationEngine,
             actionExecutor = actionExecutor,
             ttsSpeaker = ttsSpeaker,
+            feedbackHelper = feedbackHelper,
             onStopListeningRequested = {
+                stopRequestedFlag = true
                 pipelineCoordinator.pauseAll()
             }
         )
@@ -88,9 +95,14 @@ class VoiceCommanderService : Service() {
             scope = serviceScope,
             preferences = app.preferences,
             modelManager = modelManager,
-            recognizerEngine = recognizerEngine,
+            voskEngine = app.voskEngine,
+            sherpaBanglaEngine = app.sherpaBanglaEngine,
+            ttsSpeaker = ttsSpeaker,
+            feedbackHelper = feedbackHelper,
             onCommandRecognized = { spokenText, modeLabel ->
+                stopRequestedFlag = false
                 commandProcessor.processCommand(spokenText, modeLabel)
+                stopRequestedFlag
             }
         )
 
@@ -110,9 +122,10 @@ class VoiceCommanderService : Service() {
         serviceScope.launch {
             ServiceStateBus.state.collectLatest { snapshot ->
                 val nm = getSystemService(NotificationManager::class.java)
+                val suffix = if (snapshot.continuousFollowUp) " • Follow-up" else ""
                 nm.notify(
                     Constants.NOTIFICATION_ID_SERVICE,
-                    buildNotification("${snapshot.pipelineState.label} • ${snapshot.listeningMode.displayName}")
+                    buildNotification("${snapshot.pipelineState.label}$suffix • ${snapshot.language.displayName}")
                 )
             }
         }
@@ -154,7 +167,8 @@ class VoiceCommanderService : Service() {
                 it.copy(
                     serviceRunning = false,
                     pipelineState = PipelineState.IDLE,
-                    partialTranscript = ""
+                    partialTranscript = "",
+                    continuousFollowUp = false
                 )
             }
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -221,12 +235,13 @@ class VoiceCommanderService : Service() {
             it.copy(
                 serviceRunning = false,
                 pipelineState = PipelineState.IDLE,
-                partialTranscript = ""
+                partialTranscript = "",
+                continuousFollowUp = false
             )
         }
         flashlightController.release()
         ttsSpeaker.shutdown()
-        recognizerEngine.releaseModel()
+        feedbackHelper.release()
         serviceScope.cancel()
         super.onDestroy()
     }

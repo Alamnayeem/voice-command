@@ -12,9 +12,19 @@ object Constants {
     const val EN_MODEL_LICENSE = "Apache-2.0"
     const val EN_MODEL_APPROX_MB = 40
 
-    // Verified Alpha Cephei Bangla model metadata (Zipformer2 ONNX - NOT Kaldi vosk-android compatible)
+    // Verified Alpha Cephei Bangla Zipformer2 ONNX model for Sherpa-ONNX
+    const val BN_MODEL_ID = "vosk-model-small-streaming-bn"
     const val BN_HF_MODEL_REPO = "https://huggingface.co/alphacep/vosk-model-small-streaming-bn"
+    const val BN_ENCODER_URL =
+        "https://huggingface.co/alphacep/vosk-model-small-streaming-bn/resolve/main/am-onnx/encoder.onnx"
+    const val BN_DECODER_URL =
+        "https://huggingface.co/alphacep/vosk-model-small-streaming-bn/resolve/main/am-onnx/decoder.onnx"
+    const val BN_JOINER_URL =
+        "https://huggingface.co/alphacep/vosk-model-small-streaming-bn/resolve/main/am-onnx/joiner.onnx"
+    const val BN_TOKENS_URL =
+        "https://huggingface.co/alphacep/vosk-model-small-streaming-bn/resolve/main/lang/tokens.txt"
     const val BN_MODEL_LICENSE = "Apache-2.0"
+    const val BN_MODEL_APPROX_MB = 90
 
     // Foreground service actions
     const val ACTION_START_WAKE_WORD = "com.offlinevoicecommander.action.START_WAKE_WORD"

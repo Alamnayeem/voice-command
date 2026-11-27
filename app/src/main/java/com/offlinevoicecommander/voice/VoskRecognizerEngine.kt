@@ -19,6 +19,7 @@ class VoskRecognizerEngine {
     private var loadedModelPath: String? = null
     private var voskModel: Model? = null
 
+    @Synchronized
     fun ensureModelLoaded(modelDir: File): Boolean {
         val targetPath = modelDir.absolutePath
         if (voskModel != null && loadedModelPath == targetPath) {
@@ -36,17 +37,24 @@ class VoskRecognizerEngine {
         }
     }
 
+    fun isModelLoaded(modelDir: File): Boolean {
+        return voskModel != null && loadedModelPath == modelDir.absolutePath
+    }
+
     /**
      * Captures audio exclusively via AudioRecord until either:
      * - coroutine is cancelled,
      * - a final utterance is detected (when stopAfterSingleUtterance = true),
      * - or the wake phrase is spotted (when grammarPhrase != null).
+     * While suppressRecognition() returns true (e.g. during TTS playback), audio frames
+     * are drained safely without feeding the recognizer to prevent self-triggering echoes.
      */
     @SuppressLint("MissingPermission")
     suspend fun listenLoop(
         grammarPhrase: String?,
         stopAfterSingleUtterance: Boolean,
         maxDurationMs: Long?,
+        suppressRecognition: () -> Boolean = { false },
         onPartial: (String) -> Unit,
         onPhraseDetected: suspend (String) -> Boolean
     ) = withContext(Dispatchers.IO) {
@@ -79,8 +87,9 @@ class VoskRecognizerEngine {
             Recognizer(model, sampleRate.toFloat())
         }
 
-        val readBuffer = ShortArray(2048)
+        val readBuffer = ShortArray(1600)
         val startTime = System.currentTimeMillis()
+        var wasSuppressed = false
 
         try {
             audioRecord.startRecording()
@@ -95,6 +104,16 @@ class VoskRecognizerEngine {
 
                 val readCount = audioRecord.read(readBuffer, 0, readBuffer.size)
                 if (readCount <= 0) continue
+
+                if (suppressRecognition()) {
+                    if (!wasSuppressed) {
+                        wasSuppressed = true
+                        runCatching { recognizer.reset() }
+                    }
+                    continue
+                } else if (wasSuppressed) {
+                    wasSuppressed = false
+                }
 
                 val utteranceCompleted = recognizer.acceptWaveForm(readBuffer, readCount)
                 if (utteranceCompleted) {
@@ -142,6 +161,7 @@ class VoskRecognizerEngine {
         }
     }
 
+    @Synchronized
     fun releaseModel() {
         runCatching { voskModel?.close() }
         voskModel = null

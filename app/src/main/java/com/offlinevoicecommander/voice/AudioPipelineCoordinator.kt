@@ -3,37 +3,52 @@ package com.offlinevoicecommander.voice
 import android.content.Context
 import com.offlinevoicecommander.permissions.PermissionHelper
 import com.offlinevoicecommander.utils.AppPreferences
+import com.offlinevoicecommander.utils.Constants
 import com.offlinevoicecommander.utils.TextNormalizer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Guarantees single-owner microphone arbitration across Wake Word, Push to Talk, and Both Modes.
+ * Guarantees single-owner microphone arbitration across Wake Word, Push to Talk, and Both Modes,
+ * routing English to Kaldi Vosk and Bangla to Sherpa-ONNX Zipformer2, with TTS echo protection
+ * and Continuous Command Mode.
  */
 class AudioPipelineCoordinator(
     private val context: Context,
     private val scope: CoroutineScope,
     private val preferences: AppPreferences,
     private val modelManager: VoskModelManager,
-    private val recognizerEngine: VoskRecognizerEngine,
-    private val onCommandRecognized: suspend (spokenText: String, modeLabel: String) -> Unit
+    private val voskEngine: VoskRecognizerEngine,
+    private val sherpaBanglaEngine: SherpaBanglaRecognizerEngine,
+    private val ttsSpeaker: TtsSpeaker,
+    private val feedbackHelper: VoiceFeedbackHelper,
+    private val onCommandRecognized: suspend (spokenText: String, modeLabel: String) -> Boolean
 ) {
     private val pipelineMutex = Mutex()
     private var activeJob: Job? = null
 
     fun refreshModelStatus() {
+        val activeLang = preferences.selectedLanguage
+        val activeDir = modelManager.getActiveModelDir(activeLang)
+        val isWarm = activeDir != null && when (activeLang) {
+            SpeechLanguage.ENGLISH -> voskEngine.isModelLoaded(activeDir)
+            SpeechLanguage.BANGLA -> sherpaBanglaEngine.isModelLoaded(activeDir)
+        }
         ServiceStateBus.update {
             it.copy(
                 englishModelReady = modelManager.isEnglishModelReady(),
                 banglaModelStatus = modelManager.getBanglaModelStatus(),
                 listeningMode = preferences.listeningMode,
-                language = preferences.selectedLanguage,
-                wakePhrase = preferences.wakePhrase
+                language = activeLang,
+                wakePhrase = preferences.wakePhrase,
+                modelWarmLoaded = isWarm
             )
         }
     }
@@ -91,7 +106,6 @@ class AudioPipelineCoordinator(
 
     suspend fun stopAllAndRelease() {
         stopAllInternal(PipelineState.IDLE)
-        recognizerEngine.releaseModel()
     }
 
     private suspend fun stopAllInternal(targetState: PipelineState) {
@@ -101,13 +115,14 @@ class AudioPipelineCoordinator(
             ServiceStateBus.update {
                 it.copy(
                     pipelineState = targetState,
-                    partialTranscript = ""
+                    partialTranscript = "",
+                    continuousFollowUp = false
                 )
             }
         }
     }
 
-    private suspend fun prepareModelForActiveLanguage(): Boolean {
+    private fun prepareEngineForLanguage(language: SpeechLanguage): Boolean {
         if (!PermissionHelper.hasRecordAudio(context)) {
             ServiceStateBus.update {
                 it.copy(
@@ -118,13 +133,12 @@ class AudioPipelineCoordinator(
             return false
         }
 
-        val language = preferences.selectedLanguage
         val modelDir = modelManager.getActiveModelDir(language)
         if (modelDir == null) {
             val msg = if (language == SpeechLanguage.BANGLA) {
-                "No Kaldi-compatible Bangla Vosk model installed. Alpha Cephei's Bangla model uses Zipformer2 ONNX; English Vosk will NOT be used for Bangla. Switch to English for live offline ASR or import a Kaldi Bangla model."
+                "Offline Bangla model (${Constants.BN_MODEL_ID}) is not downloaded yet. Open Settings -> Speech Models to download."
             } else {
-                "Offline English speech model (${com.offlinevoicecommander.utils.Constants.EN_MODEL_ID}) is not downloaded yet. Open Settings -> Speech Models to download."
+                "Offline English speech model (${Constants.EN_MODEL_ID}) is not downloaded yet. Open Settings -> Speech Models to download."
             }
             ServiceStateBus.update {
                 it.copy(
@@ -135,15 +149,22 @@ class AudioPipelineCoordinator(
             return false
         }
 
-        if (!recognizerEngine.ensureModelLoaded(modelDir)) {
+        val loaded = when (language) {
+            SpeechLanguage.ENGLISH -> voskEngine.ensureModelLoaded(modelDir)
+            SpeechLanguage.BANGLA -> sherpaBanglaEngine.ensureModelLoaded(modelDir)
+        }
+
+        if (!loaded) {
             ServiceStateBus.update {
                 it.copy(
                     pipelineState = PipelineState.IDLE,
-                    lastError = "Failed to load offline speech model from ${modelDir.name}."
+                    modelWarmLoaded = false,
+                    lastError = "Failed to load ${language.displayName} offline speech engine."
                 )
             }
             return false
         }
+        ServiceStateBus.update { it.copy(modelWarmLoaded = true) }
         return true
     }
 
@@ -152,42 +173,76 @@ class AudioPipelineCoordinator(
             activeJob?.cancelAndJoin()
             activeJob = null
 
-            if (!prepareModelForActiveLanguage()) return
+            val language = preferences.selectedLanguage
+            if (!prepareEngineForLanguage(language)) return
 
             val wakePhrase = preferences.wakePhrase
             ServiceStateBus.update {
                 it.copy(
                     pipelineState = PipelineState.WAKE_WORD_ACTIVE,
                     listeningMode = preferences.listeningMode,
-                    language = preferences.selectedLanguage,
+                    language = language,
                     wakePhrase = wakePhrase,
                     partialTranscript = "",
+                    continuousFollowUp = false,
                     lastError = null
                 )
             }
 
             activeJob = scope.launch {
                 try {
+                    // Wait for any active TTS response to finish before opening wake-word mic
+                    ttsSpeaker.awaitIdle(3000L)
+                    delay(180L)
+
                     var wakeTriggered = false
-                    recognizerEngine.listenLoop(
-                        grammarPhrase = wakePhrase,
-                        stopAfterSingleUtterance = false,
-                        maxDurationMs = null,
-                        onPartial = { partial ->
-                            ServiceStateBus.update { it.copy(partialTranscript = partial) }
-                        },
-                        onPhraseDetected = { phrase ->
-                            val norm = TextNormalizer.normalize(phrase)
-                            val target = TextNormalizer.normalize(wakePhrase)
-                            if (norm.contains(target)) {
-                                wakeTriggered = true
-                                true
-                            } else {
-                                false
+                    val suppressCheck = { ttsSpeaker.isSpeaking.value || ServiceStateBus.state.value.isTtsSpeaking }
+
+                    if (language == SpeechLanguage.ENGLISH) {
+                        voskEngine.listenLoop(
+                            grammarPhrase = wakePhrase,
+                            stopAfterSingleUtterance = false,
+                            maxDurationMs = null,
+                            suppressRecognition = suppressCheck,
+                            onPartial = { partial ->
+                                ServiceStateBus.update { it.copy(partialTranscript = partial) }
+                            },
+                            onPhraseDetected = { phrase ->
+                                val norm = TextNormalizer.normalize(phrase)
+                                val target = TextNormalizer.normalize(wakePhrase)
+                                if (norm.contains(target)) {
+                                    wakeTriggered = true
+                                    true
+                                } else {
+                                    false
+                                }
                             }
-                        }
-                    )
+                        )
+                    } else {
+                        sherpaBanglaEngine.listenLoop(
+                            wakePhrase = wakePhrase,
+                            stopAfterSingleUtterance = false,
+                            maxDurationMs = null,
+                            suppressRecognition = suppressCheck,
+                            onPartial = { partial ->
+                                ServiceStateBus.update { it.copy(partialTranscript = partial) }
+                            },
+                            onPhraseDetected = { phrase ->
+                                val lower = phrase.lowercase()
+                                if (lower.contains(wakePhrase.lowercase()) ||
+                                    phrase.contains("হ্যালো ফোন") ||
+                                    phrase.contains("হ্যালো")
+                                ) {
+                                    wakeTriggered = true
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                        )
+                    }
                     if (wakeTriggered) {
+                        feedbackHelper.onWakeWordDetected()
                         launchExclusiveCommandSession(triggeredByWakeWord = true)
                     }
                 } catch (_: CancellationException) {
@@ -209,7 +264,8 @@ class AudioPipelineCoordinator(
             activeJob?.cancelAndJoin()
             activeJob = null
 
-            if (!prepareModelForActiveLanguage()) return
+            val language = preferences.selectedLanguage
+            if (!prepareEngineForLanguage(language)) return
 
             val stateLabel = if (triggeredByWakeWord) {
                 PipelineState.WAKE_COMMAND_LISTENING
@@ -220,32 +276,90 @@ class AudioPipelineCoordinator(
             ServiceStateBus.update {
                 it.copy(
                     pipelineState = stateLabel,
+                    language = language,
                     partialTranscript = "",
+                    continuousFollowUp = false,
                     lastError = null
                 )
             }
 
+            feedbackHelper.onMicStarted()
+
             activeJob = scope.launch {
                 var cancelledExternally = false
                 try {
-                    var capturedText = ""
-                    recognizerEngine.listenLoop(
-                        grammarPhrase = null,
-                        stopAfterSingleUtterance = true,
-                        maxDurationMs = 9000L,
-                        onPartial = { partial ->
-                            ServiceStateBus.update { it.copy(partialTranscript = partial) }
-                        },
-                        onPhraseDetected = { text ->
-                            capturedText = text
-                            true
+                    var turn = 0
+                    val maxContinuousTurns = if (preferences.isContinuousCommandMode) 10 else 1
+                    val suppressCheck = { ttsSpeaker.isSpeaking.value || ServiceStateBus.state.value.isTtsSpeaking }
+
+                    while (isActive && turn < maxContinuousTurns) {
+                        val isFollowUp = turn > 0
+                        if (isFollowUp) {
+                            // TTS Echo Protection: wait until spoken feedback finishes + acoustic tail
+                            ttsSpeaker.awaitIdle(3500L)
+                            delay(260L)
+                            if (!isActive ||
+                                !ServiceStateBus.state.value.serviceRunning ||
+                                ServiceStateBus.state.value.pipelineState == PipelineState.PAUSED
+                            ) {
+                                break
+                            }
+                            ServiceStateBus.update {
+                                it.copy(
+                                    pipelineState = stateLabel,
+                                    partialTranscript = "",
+                                    continuousFollowUp = true
+                                )
+                            }
                         }
-                    )
-                    if (capturedText.isNotBlank()) {
-                        onCommandRecognized(
-                            capturedText,
-                            if (triggeredByWakeWord) "Wake Word" else "Push to Talk"
-                        )
+
+                        var capturedText = ""
+                        val windowMs = if (isFollowUp) 5500L else 9000L
+
+                        if (language == SpeechLanguage.ENGLISH) {
+                            voskEngine.listenLoop(
+                                grammarPhrase = null,
+                                stopAfterSingleUtterance = true,
+                                maxDurationMs = windowMs,
+                                suppressRecognition = suppressCheck,
+                                onPartial = { partial ->
+                                    ServiceStateBus.update { it.copy(partialTranscript = partial) }
+                                },
+                                onPhraseDetected = { text ->
+                                    capturedText = text
+                                    true
+                                }
+                            )
+                        } else {
+                            sherpaBanglaEngine.listenLoop(
+                                wakePhrase = null,
+                                stopAfterSingleUtterance = true,
+                                maxDurationMs = windowMs,
+                                suppressRecognition = suppressCheck,
+                                onPartial = { partial ->
+                                    ServiceStateBus.update { it.copy(partialTranscript = partial) }
+                                },
+                                onPhraseDetected = { text ->
+                                    capturedText = text
+                                    true
+                                }
+                            )
+                        }
+
+                        if (capturedText.isBlank()) {
+                            break
+                        }
+
+                        val modeLabel = when {
+                            isFollowUp -> "Continuous"
+                            triggeredByWakeWord -> "Wake Word"
+                            else -> "Push to Talk"
+                        }
+                        val stopRequested = onCommandRecognized(capturedText, modeLabel)
+                        if (stopRequested || !preferences.isContinuousCommandMode) {
+                            break
+                        }
+                        turn++
                     }
                 } catch (ce: CancellationException) {
                     cancelledExternally = true
@@ -255,6 +369,7 @@ class AudioPipelineCoordinator(
                         it.copy(lastError = e.message ?: "Voice recognition failed.")
                     }
                 } finally {
+                    ServiceStateBus.update { it.copy(continuousFollowUp = false) }
                     if (!cancelledExternally) {
                         val mode = preferences.listeningMode
                         val shouldResumeWake = mode == ListeningMode.WAKE_WORD || mode == ListeningMode.BOTH

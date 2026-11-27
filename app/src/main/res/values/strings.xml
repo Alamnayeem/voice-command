@@ -2,6 +2,8 @@
 <resources>
     <string name="app_name">Offline Voice Commander</string>
     <string name="notification_listener_label">Offline Voice Commander Reader</string>
+    <string name="accessibility_service_label">Offline Voice Commander Screen Control</string>
+    <string name="accessibility_service_description">Allows voice commands to scroll apps (Facebook, YouTube, etc.), press Back/Home/Recents, take screenshots, and tap visible text only when you issue a command.</string>
 
     <string name="nav_home">Home</string>
     <string name="nav_commands">Commands</string>

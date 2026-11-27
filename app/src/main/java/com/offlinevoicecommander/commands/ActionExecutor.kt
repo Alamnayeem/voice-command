@@ -1,15 +1,18 @@
 package com.offlinevoicecommander.commands
 
 import com.offlinevoicecommander.device.DeviceInfoProvider
+import com.offlinevoicecommander.device.DeviceMediaController
 import com.offlinevoicecommander.device.FlashlightController
 import com.offlinevoicecommander.device.InstalledAppManager
 import com.offlinevoicecommander.device.SettingsShortcutNavigator
+import com.offlinevoicecommander.services.VoiceAccessibilityService
 
 class ActionExecutor(
     private val appManager: InstalledAppManager,
     private val flashlightController: FlashlightController,
     private val deviceInfoProvider: DeviceInfoProvider,
-    private val settingsNavigator: SettingsShortcutNavigator
+    private val settingsNavigator: SettingsShortcutNavigator,
+    private val mediaController: DeviceMediaController
 ) {
     fun execute(actionType: CommandActionType, payload: String, bangla: Boolean): CommandResult {
         return when (actionType) {
@@ -28,8 +31,7 @@ class ActionExecutor(
             }
 
             CommandActionType.FLASHLIGHT_ON -> {
-                val res = flashlightController.setFlashlight(true)
-                res.fold(
+                flashlightController.setFlashlight(true).fold(
                     onSuccess = {
                         val msg = if (bangla) "টর্চ চালু করা হয়েছে।" else "Flashlight turned on."
                         CommandResult(true, "Flashlight ON", msg)
@@ -41,8 +43,7 @@ class ActionExecutor(
             }
 
             CommandActionType.FLASHLIGHT_OFF -> {
-                val res = flashlightController.setFlashlight(false)
-                res.fold(
+                flashlightController.setFlashlight(false).fold(
                     onSuccess = {
                         val msg = if (bangla) "টর্চ বন্ধ করা হয়েছে।" else "Flashlight turned off."
                         CommandResult(true, "Flashlight OFF", msg)
@@ -54,8 +55,7 @@ class ActionExecutor(
             }
 
             CommandActionType.TOGGLE_FLASHLIGHT -> {
-                val res = flashlightController.toggleFlashlight()
-                res.fold(
+                flashlightController.toggleFlashlight().fold(
                     onSuccess = { on ->
                         val msg = if (bangla) {
                             if (on) "টর্চ চালু করা হয়েছে।" else "টর্চ বন্ধ করা হয়েছে।"
@@ -76,6 +76,122 @@ class ActionExecutor(
 
             CommandActionType.DEVICE_INFO -> {
                 CommandResult(true, "Device Information", deviceInfoProvider.buildSpokenDeviceSummary(bangla))
+            }
+
+            CommandActionType.SCROLL_DOWN -> runAccessibility(bangla, "Scroll Down", "নিচে স্ক্রল করা হয়েছে।", "Scrolling down.") {
+                it.scrollDown()
+            }
+
+            CommandActionType.SCROLL_UP -> runAccessibility(bangla, "Scroll Up", "উপরে স্ক্রল করা হয়েছে।", "Scrolling up.") {
+                it.scrollUp()
+            }
+
+            CommandActionType.AUTO_SCROLL_START -> runAccessibility(
+                bangla,
+                "Auto Scroll",
+                "অটো স্ক্রল শুরু হয়েছে। থামাতে বলুন থেমে যাও।",
+                "Auto scroll started. Say stop scrolling to pause."
+            ) {
+                it.startAutoScroll(down = true)
+            }
+
+            CommandActionType.AUTO_SCROLL_STOP -> {
+                val service = VoiceAccessibilityService.instance
+                if (service == null) {
+                    CommandResult(
+                        false,
+                        "Accessibility Disabled",
+                        if (bangla) "স্ক্রিন কন্ট্রোল ব্যবহার করতে Settings থেকে Accessibility চালু করুন।"
+                        else "Enable Accessibility Service in Settings first."
+                    )
+                } else {
+                    service.stopAutoScroll()
+                    CommandResult(
+                        true,
+                        "Auto Scroll Stopped",
+                        if (bangla) "অটো স্ক্রল বন্ধ করা হয়েছে।" else "Auto scroll stopped."
+                    )
+                }
+            }
+
+            CommandActionType.SWIPE_LEFT -> runAccessibility(bangla, "Swipe Left", "বামে সোয়াইপ করা হয়েছে।", "Swiping left.") {
+                it.swipeLeft()
+            }
+
+            CommandActionType.SWIPE_RIGHT -> runAccessibility(bangla, "Swipe Right", "ডানে সোয়াইপ করা হয়েছে।", "Swiping right.") {
+                it.swipeRight()
+            }
+
+            CommandActionType.NAVIGATE_BACK -> runAccessibility(bangla, "Back", "পিছনে যাওয়া হয়েছে।", "Going back.") {
+                it.goBack()
+            }
+
+            CommandActionType.NAVIGATE_HOME -> runAccessibility(bangla, "Home Screen", "হোম স্ক্রিনে যাওয়া হয়েছে।", "Going home.") {
+                it.goHome()
+            }
+
+            CommandActionType.NAVIGATE_RECENTS -> runAccessibility(bangla, "Recent Apps", "রিসেন্ট অ্যাপ খোলা হয়েছে।", "Opening recent apps.") {
+                it.openRecents()
+            }
+
+            CommandActionType.OPEN_NOTIFICATIONS -> runAccessibility(bangla, "Notifications", "নোটিফিকেশন খোলা হয়েছে।", "Opening notifications.") {
+                it.openNotifications()
+            }
+
+            CommandActionType.TAKE_SCREENSHOT -> runAccessibility(bangla, "Screenshot", "স্ক্রিনশট নেওয়া হয়েছে।", "Taking screenshot.") {
+                it.takeScreenshotAction()
+            }
+
+            CommandActionType.LOCK_SCREEN -> runAccessibility(bangla, "Lock Screen", "স্ক্রিন লক করা হয়েছে।", "Locking screen.") {
+                it.lockScreenAction()
+            }
+
+            CommandActionType.CLICK_ON_SCREEN_TEXT -> {
+                val service = VoiceAccessibilityService.instance
+                if (service == null) {
+                    val msg = if (bangla) {
+                        "স্ক্রিন কন্ট্রোল ব্যবহার করতে Settings থেকে Accessibility চালু করুন।"
+                    } else {
+                        "Enable Accessibility Service in Settings to tap screen items by voice."
+                    }
+                    CommandResult(false, "Accessibility Disabled", msg)
+                } else if (service.clickByText(payload)) {
+                    val msg = if (bangla) "$payload চাপ দেওয়া হয়েছে।" else "Tapped $payload."
+                    CommandResult(true, "Tap: $payload", msg)
+                } else {
+                    val msg = if (bangla) "স্ক্রিনে '$payload' পাওয়া যায়নি।" else "Could not find '$payload' on screen."
+                    CommandResult(false, "Tap Not Found", msg)
+                }
+            }
+
+            CommandActionType.VOLUME_UP -> {
+                mediaController.volumeUp()
+                val msg = if (bangla) "ভলিউম বাড়ানো হয়েছে।" else "Volume increased."
+                CommandResult(true, "Volume Up", msg)
+            }
+
+            CommandActionType.VOLUME_DOWN -> {
+                mediaController.volumeDown()
+                val msg = if (bangla) "ভলিউম কমানো হয়েছে।" else "Volume decreased."
+                CommandResult(true, "Volume Down", msg)
+            }
+
+            CommandActionType.VOLUME_MUTE -> {
+                mediaController.toggleMute()
+                val msg = if (bangla) "সাউন্ড মিউট টগল করা হয়েছে।" else "Toggled mute."
+                CommandResult(true, "Volume Mute", msg)
+            }
+
+            CommandActionType.MEDIA_PLAY_PAUSE -> {
+                mediaController.playPauseMedia()
+                val msg = if (bangla) "মিডিয়া প্লে/পজ করা হয়েছে।" else "Toggled media playback."
+                CommandResult(true, "Media Play/Pause", msg)
+            }
+
+            CommandActionType.MEDIA_NEXT -> {
+                mediaController.nextTrack()
+                val msg = if (bangla) "পরের মিডিয়াতে যাওয়া হয়েছে।" else "Skipped to next track."
+                CommandResult(true, "Media Next", msg)
             }
 
             CommandActionType.OPEN_WIFI_SETTINGS -> openSettingsResult(
@@ -126,6 +242,31 @@ class ActionExecutor(
                 }
                 CommandResult(true, "Custom Speech", text)
             }
+        }
+    }
+
+    private inline fun runAccessibility(
+        bangla: Boolean,
+        title: String,
+        bnSuccess: String,
+        enSuccess: String,
+        block: (VoiceAccessibilityService) -> Boolean
+    ): CommandResult {
+        val service = VoiceAccessibilityService.instance
+        if (service == null) {
+            val msg = if (bangla) {
+                "স্ক্রল ও স্ক্রিন কন্ট্রোল করতে Settings -> Accessibility চালু করুন।"
+            } else {
+                "Please enable Accessibility control in Settings to scroll or navigate apps."
+            }
+            return CommandResult(false, "Accessibility Disabled", msg)
+        }
+        val ok = block(service)
+        return if (ok) {
+            CommandResult(true, title, if (bangla) bnSuccess else enSuccess)
+        } else {
+            val failMsg = if (bangla) "$title করা যায়নি।" else "Could not perform $title right now."
+            CommandResult(false, "$title Failed", failMsg)
         }
     }
 

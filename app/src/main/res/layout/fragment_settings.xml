@@ -181,17 +181,32 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:textColor="@color/accent_amber"
+                android:textColor="@color/accent_emerald"
                 android:textSize="12sp" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnImportBnZip"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="Import Custom Kaldi Bangla Model ZIP"
-                android:textSize="12sp" />
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnDownloadBnModel"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:text="Download BN (~90MB)"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnImportBnZip"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:text="Import BN ZIP"
+                    android:textSize="12sp" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- 3. Speech & Floating Command Center -->
@@ -220,10 +235,24 @@
                 android:textColor="@color/text_primary" />
 
             <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switchContinuousMode"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Continuous Command Mode (Follow-up Window)"
+                android:textColor="@color/text_primary" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switchFeedbackSound"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Beep &amp; Haptic Mic Feedback"
+                android:textColor="@color/text_primary" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
                 android:id="@+id/switchFloatingButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Floating Microphone Button (Overlay)"
+                android:text="Floating Microphone Button (1-Tap + Live Caption)"
                 android:textColor="@color/text_primary" />
         </LinearLayout>
 
@@ -351,6 +380,15 @@
                     android:text="Battery Saver"
                     android:textSize="12sp" />
             </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnGrantAccessibility"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="6dp"
+                android:text="Enable Accessibility (Scroll, Tap, Back, Screenshot)"
+                android:textSize="12sp" />
 
             <TextView
                 android:layout_width="match_parent"

@@ -62,6 +62,14 @@ class AppPreferences(context: Context) {
         get() = prefs.getString(KEY_CUSTOM_BN_MODEL_PATH, null)
         set(value) = prefs.edit().putString(KEY_CUSTOM_BN_MODEL_PATH, value).apply()
 
+    var isContinuousCommandMode: Boolean
+        get() = prefs.getBoolean(KEY_CONTINUOUS_COMMAND_MODE, true)
+        set(value) = prefs.edit().putBoolean(KEY_CONTINUOUS_COMMAND_MODE, value).apply()
+
+    var isFeedbackSoundEnabled: Boolean
+        get() = prefs.getBoolean(KEY_FEEDBACK_SOUND_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_FEEDBACK_SOUND_ENABLED, value).apply()
+
     companion object {
         private const val KEY_LISTENING_MODE = "listening_mode"
         private const val KEY_LANGUAGE = "speech_language"
@@ -75,5 +83,7 @@ class AppPreferences(context: Context) {
         private const val KEY_FLOATING_X = "floating_x"
         private const val KEY_FLOATING_Y = "floating_y"
         private const val KEY_CUSTOM_BN_MODEL_PATH = "custom_bn_model_path"
+        private const val KEY_CONTINUOUS_COMMAND_MODE = "continuous_command_mode"
+        private const val KEY_FEEDBACK_SOUND_ENABLED = "feedback_sound_enabled"
     }
 }
